@@ -37,6 +37,10 @@
 ├── data/
 │   ├── uploads/              # Temporary PDF storage for processing
 │   └── faiss_index/          # Persisted FAISS vector index data
+├── documentation/            
+│   ├── project_report.tex    # LaTex report              
+│   └── README.md             # Documentation guide
+│
 ├── .env                      # Environment variables & constants
 ├── requirements.txt          # Python dependencies
 └── app.py                    # Main Streamlit application entry point
