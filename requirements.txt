@@ -9,6 +9,8 @@ sentence-transformers
 
 pdfplumber
 pypdf
+python-docx
+docx2txt
 
 numpy
 pandas

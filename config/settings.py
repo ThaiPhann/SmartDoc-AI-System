@@ -23,6 +23,6 @@ EMBEDDING_MODEL_NAME = os.getenv(
 TOP_K_RETRIEVAL = int(os.getenv("TOP_K_RETRIEVAL", 3))
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "qwen2.5:1.5b")
+LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "qwen3.5:397b-cloud")
 
 MAX_UPLOAD_SIZE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", 15))

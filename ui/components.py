@@ -2,7 +2,7 @@ import streamlit as st
 import os
 import shutil
 
-from core.document_processor import load_and_split_pdf
+from core.document_processor import load_and_split_file
 from core.vector_store import build_and_save_index
 from config import settings
 from core.rag_pipeline import get_rag_chain
@@ -95,7 +95,7 @@ def render_upload_section():
 
     uploaded_files = st.file_uploader(
         "Upload PDF Documents",
-        type="pdf",
+        type=["pdf", "docx"],
         accept_multiple_files=True
     )
 
@@ -125,7 +125,7 @@ def process_uploaded_files(uploaded_files):
             f.write(file.getbuffer())
 
         try:
-            chunks = load_and_split_pdf(
+            chunks = load_and_split_file(
                 path,
                 st.session_state.chunk_size,
                 st.session_state.chunk_overlap
