@@ -1,12 +1,17 @@
 import streamlit as st
+from dotenv import load_dotenv
+import uuid
+
 from ui.styles import load_css
 from ui.components import (
-    render_chat,
-    render_chat_history,
     render_upload_section,
+    render_chat_history,
     render_actions,
-    render_settings
+    render_settings,
+    render_chat,
 )
+
+load_dotenv()
 
 st.set_page_config(
     page_title="SmartDoc AI",
@@ -14,23 +19,26 @@ st.set_page_config(
     layout="wide",
 )
 
-# Init state
+load_css()
+
+# ====================== SESSION STATE ======================
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-load_css()
+if "session_id" not in st.session_state:
+    st.session_state.session_id = str(uuid.uuid4())
 
-# Sidebar
+# ====================== SIDEBAR ======================
 with st.sidebar:
-    # Default values
     if "chunk_size" not in st.session_state:
         st.session_state.chunk_size = 1000
     if "chunk_overlap" not in st.session_state:
         st.session_state.chunk_overlap = 100
+
     render_upload_section()
     render_chat_history()
     render_actions()
     render_settings()
 
-# Main UI
+# ====================== MAIN AREA ======================
 render_chat()

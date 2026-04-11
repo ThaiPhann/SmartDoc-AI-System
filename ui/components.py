@@ -213,38 +213,40 @@ def render_settings():
 # Render Chat
 def render_chat():
     st.markdown("# 📚 SmartDoc AI")
-    st.caption("🚀 Intelligent Document Q&A System")
+    st.caption("🚀 Intelligent Document Q&A with Memory")
 
-    # Display chat
+    # Hiển thị lịch sử chat
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-    # Input
-    if prompt := st.chat_input("Ask something..."):
+    if prompt := st.chat_input("Hỏi về tài liệu..."):
         st.session_state.messages.append({"role": "user", "content": prompt})
 
         with st.chat_message("user"):
             st.markdown(prompt)
 
         with st.chat_message("assistant"):
-            with st.spinner("Thinking..."):
+            with st.spinner("Đang suy nghĩ..."):
                 try:
-                    rag = get_rag_chain()
-                    response = rag.invoke(prompt)
+                    from core.rag_pipeline import get_rag_chain
 
-                    st.markdown(response)
-                    st.session_state.messages.append({
-                        "role": "assistant",
-                        "content": response
-                    })
-                except ValueError as e:
-                    st.warning("Please upload and process documents first before asking questions.")
+                    rag_chain = get_rag_chain(session_id=st.session_state.session_id)
 
+                    response = rag_chain.invoke(
+                        {"input": prompt},
+                        config={"configurable": {"session_id": st.session_state.session_id}}
+                    )
+
+                    # create_retrieval_chain luôn trả về dict với key "answer"
+                    answer = response.get("answer", str(response))
+
+                    st.markdown(answer)
+                    st.session_state.messages.append({"role": "assistant", "content": answer})
+
+                except ValueError:
+                    st.warning("Vui lòng upload và xử lý tài liệu trước khi hỏi.")
                 except Exception as e:
-                    st.error("⚠️ Something went wrong. Please try again later.")
-
-                    if st.checkbox("Show technical details"):
+                    st.error("Có lỗi xảy ra khi trả lời.")
+                    if st.checkbox("Xem chi tiết lỗi"):
                         st.exception(e)
-
-
