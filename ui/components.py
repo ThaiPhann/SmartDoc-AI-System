@@ -2,7 +2,7 @@ import streamlit as st
 import os
 import shutil
 
-from core.document_processor import load_and_split_pdf
+from core.document_processor import load_and_split_document # import đúng tên hàm để load docx files
 from core.vector_store import build_and_save_index
 from config import settings
 from core.rag_pipeline import get_rag_chain
@@ -90,12 +90,13 @@ def render_actions():
                 st.rerun()
 
 # Render Upload Section
+# cho upload thêm file docx
 def render_upload_section():
     st.header("📂 Document Upload")
 
     uploaded_files = st.file_uploader(
-        "Upload PDF Documents",
-        type="pdf",
+        "Upload Documents (PDF, DOCX)",
+        type=["pdf", "docx"], #cho upload file docx
         accept_multiple_files=True
     )
 
@@ -105,7 +106,7 @@ def render_upload_section():
 # Process Uploaded Files
 def process_uploaded_files(uploaded_files):
     if not uploaded_files:
-        st.warning("Please upload at least one PDF.")
+        st.warning("Please upload at least one document.")  # đổi pdf qua document
         return
 
     disabled = st.session_state.chunk_overlap >= st.session_state.chunk_size
@@ -125,7 +126,7 @@ def process_uploaded_files(uploaded_files):
             f.write(file.getbuffer())
 
         try:
-            chunks = load_and_split_pdf(
+            chunks = load_and_split_document(
                 path,
                 st.session_state.chunk_size,
                 st.session_state.chunk_overlap
