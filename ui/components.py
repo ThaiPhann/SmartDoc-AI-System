@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime
 
 import streamlit as st
@@ -29,6 +30,7 @@ def render_chat_history():
                 with st.chat_message(msg["role"]):
                     st.markdown(msg["content"])
 
+
 # Render action buttons
 def render_actions():
     st.divider()
@@ -39,7 +41,7 @@ def render_actions():
         st.session_state.confirm_clear_chat = False
 
     if not st.session_state.confirm_clear_chat:
-        if st.button("🗑️ Clear Chat History", key="btn_clear_chat"):
+        if st.button("Clear Chat History", key="btn_clear_chat"):
             st.session_state.confirm_clear_chat = True
             st.rerun()
     else:
@@ -49,6 +51,7 @@ def render_actions():
         with col1:
             if st.button("✅ Yes, delete", key="btn_confirm_clear_chat"):
                 st.session_state.messages = []
+                st.session_state.session_id = str(uuid.uuid4())
                 st.session_state.confirm_clear_chat = False
                 st.success("Chat history cleared!")
                 st.rerun()
@@ -78,7 +81,8 @@ def render_actions():
                         shutil.rmtree(settings.FAISS_INDEX_DIR)
 
                     os.makedirs(settings.FAISS_INDEX_DIR, exist_ok=True)
-
+                    st.session_state.session_id = str(uuid.uuid4())
+                    st.session_state.documents = []
                     st.session_state.confirm_clear_vector = False
                     st.success("Vector store cleared!")
                     st.rerun()
@@ -90,6 +94,7 @@ def render_actions():
             if st.button("❌ Cancel", key="btn_cancel_clear_vector"):
                 st.session_state.confirm_clear_vector = False
                 st.rerun()
+
 
 # Render Upload Section
 def render_upload_section():
@@ -103,6 +108,7 @@ def render_upload_section():
 
     if st.button("⚡ Process Documents", use_container_width=True):
         process_uploaded_files(uploaded_files)
+
 
 def render_document_list():
     st.divider()
@@ -120,6 +126,7 @@ def render_document_list():
         🕒 {doc['upload_date']}  
         🏷️ {doc['type']}
         """)
+
 
 def render_filter():
     st.divider()
@@ -145,7 +152,6 @@ def render_filter():
 
     st.caption(f"{len(docs)} documents loaded")
 
-
     if selected != "All":
         st.success(f"Filtering by: {selected}")
 
@@ -156,6 +162,7 @@ def render_filter():
         return {"source": selected}
 
     return None
+
 
 # Process Uploaded Files
 def process_uploaded_files(uploaded_files):
@@ -210,6 +217,7 @@ def process_uploaded_files(uploaded_files):
         st.success(f"✅ Processed {len(all_chunks)} chunks successfully!")
     else:
         st.warning("⚠️ No data processed.")
+
 
 def render_settings():
     st.divider()
@@ -270,7 +278,8 @@ def render_settings():
     - Larger chunks → better context
     """)
 
-#=====================================================================
+
+# =====================================================================
 # Main Side
 # Render Chat
 def render_chat(filter_metadata):
@@ -292,9 +301,12 @@ def render_chat(filter_metadata):
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 try:
-                    rag = get_rag_chain(filter_metadata)
-
-                    result = rag.invoke(prompt)
+                    rag = get_rag_chain(filter_metadata, st.session_state.session_id)
+                    lang = detect_language(prompt)
+                    result = rag.invoke({
+                        "input": f"[LANG={lang}] {prompt}"
+                    },
+                        config={"configurable": {"session_id": st.session_state.session_id}})
 
                     answer = result["answer"]
                     docs = result["docs"]
@@ -326,3 +338,8 @@ def render_chat(filter_metadata):
                     st.error("⚠️ Something went wrong. Please try again later.")
                     st.exception(e)
 
+
+def detect_language(text):
+    if any(char in text for char in "ăâđêôơưáàảãạ"):
+        return "vi"
+    return "en"
