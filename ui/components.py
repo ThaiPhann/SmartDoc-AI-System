@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import streamlit as st
 import os
 import shutil
@@ -102,6 +104,59 @@ def render_upload_section():
     if st.button("⚡ Process Documents", use_container_width=True):
         process_uploaded_files(uploaded_files)
 
+def render_document_list():
+    st.divider()
+    st.markdown("### 📂 Uploaded Documents")
+
+    docs = st.session_state.get("documents", [])
+
+    if not docs:
+        st.info("No documents uploaded.")
+        return
+
+    for doc in docs:
+        st.markdown(f"""
+        📄 **{doc['name']}**  
+        🕒 {doc['upload_date']}  
+        🏷️ {doc['type']}
+        """)
+
+def render_filter():
+    st.divider()
+    st.markdown("### 🔍 Filter Documents")
+
+    docs = st.session_state.get("documents", [])
+
+    if not docs:
+        st.info("No documents available.")
+        return None
+
+    options = ["All"] + [doc["name"] for doc in docs]
+
+    if st.session_state.get("clear_filter", False):
+        st.session_state.doc_filter = "All"
+        st.session_state.clear_filter = False
+
+    selected = st.selectbox(
+        "Select document",
+        options,
+        key="doc_filter"
+    )
+
+    st.caption(f"{len(docs)} documents loaded")
+
+
+    if selected != "All":
+        st.success(f"Filtering by: {selected}")
+
+        if st.button("Clear Filter", use_container_width=True):
+            st.session_state.clear_filter = True
+            st.rerun()
+
+        return {"source": selected}
+
+    return None
+
 # Process Uploaded Files
 def process_uploaded_files(uploaded_files):
     if not uploaded_files:
@@ -123,6 +178,14 @@ def process_uploaded_files(uploaded_files):
 
         with open(path, "wb") as f:
             f.write(file.getbuffer())
+
+        doc_meta = {
+            "name": file.name,
+            "upload_date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "type": "PDF"
+        }
+
+        st.session_state.documents.append(doc_meta)
 
         try:
             chunks = load_and_split_pdf(
@@ -207,11 +270,10 @@ def render_settings():
     - Larger chunks → better context
     """)
 
-##################################################
-
+#=====================================================================
 # Main Side
 # Render Chat
-def render_chat():
+def render_chat(filter_metadata):
     st.markdown("# 📚 SmartDoc AI")
     st.caption("🚀 Intelligent Document Q&A System")
 
@@ -230,17 +292,15 @@ def render_chat():
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 try:
-                    rag = get_rag_chain()
+                    rag = get_rag_chain(filter_metadata)
 
                     result = rag.invoke(prompt)
 
                     answer = result["answer"]
                     docs = result["docs"]
 
-                    # ===== HIỂN THỊ ANSWER =====
                     st.markdown(answer)
 
-                    # ===== HIỂN THỊ SOURCE =====
                     if docs:
                         st.markdown("#### 📄 Answer from documents:")
 
@@ -264,8 +324,5 @@ def render_chat():
 
                 except Exception as e:
                     st.error("⚠️ Something went wrong. Please try again later.")
-
-                    if st.checkbox("Show technical details"):
-                        st.exception(e)
-
+                    st.exception(e)
 

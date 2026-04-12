@@ -5,7 +5,7 @@ from ui.components import (
     render_chat_history,
     render_upload_section,
     render_actions,
-    render_settings
+    render_settings, render_filter, render_document_list
 )
 
 st.set_page_config(
@@ -27,10 +27,20 @@ with st.sidebar:
         st.session_state.chunk_size = 1000
     if "chunk_overlap" not in st.session_state:
         st.session_state.chunk_overlap = 100
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+
+    if "documents" not in st.session_state:
+        st.session_state.documents = []
+
+    if "doc_filter" not in st.session_state:
+        st.session_state.doc_filter = "All"
     render_upload_section()
+    render_document_list()
+    filter_metadata = render_filter()
+    render_settings()
     render_chat_history()
     render_actions()
-    render_settings()
 
 # Main UI
-render_chat()
+render_chat(filter_metadata)
