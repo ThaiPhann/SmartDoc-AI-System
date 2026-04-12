@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from typing import List
 from langchain_community.document_loaders import PDFPlumberLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -35,4 +36,10 @@ def load_and_split_pdf(file_path: str, chunk_size: int = settings.CHUNK_SIZE,
     )
 
     chunks = text_splitter.split_documents(documents)
+
+    for chunk in chunks:
+        chunk.metadata["source"] = file_path
+        chunk.metadata["upload_date"] = datetime.now().strftime("%Y-%m-%d")
+        chunk.metadata["doc_type"] = "pdf"
+
     return chunks

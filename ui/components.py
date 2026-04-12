@@ -231,12 +231,33 @@ def render_chat():
             with st.spinner("Thinking..."):
                 try:
                     rag = get_rag_chain()
-                    response = rag.invoke(prompt)
 
-                    st.markdown(response)
+                    result = rag.invoke(prompt)
+
+                    answer = result["answer"]
+                    docs = result["docs"]
+
+                    # ===== HIỂN THỊ ANSWER =====
+                    st.markdown(answer)
+
+                    # ===== HIỂN THỊ SOURCE =====
+                    if docs:
+                        st.markdown("#### 📄 Answer from documents:")
+
+                        unique_sources = set()
+
+                        for doc in docs:
+                            src = doc.metadata.get("source", "Unknown")
+                            filename = os.path.basename(src)
+                            unique_sources.add(filename)
+
+                        cols = st.columns(len(unique_sources))
+
+                        for i, file in enumerate(unique_sources):
+                            cols[i].markdown(f"`{file}`")
                     st.session_state.messages.append({
                         "role": "assistant",
-                        "content": response
+                        "content": answer
                     })
                 except ValueError as e:
                     st.warning("Please upload and process documents first before asking questions.")

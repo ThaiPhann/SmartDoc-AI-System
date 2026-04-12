@@ -1,6 +1,7 @@
 from langchain_core.prompts import PromptTemplate
-from langchain_core.runnables import RunnablePassthrough
+from langchain_core.runnables import RunnablePassthrough, RunnableParallel
 from langchain_core.output_parsers import StrOutputParser
+from langchain.chains import RetrievalQA
 
 from core.vector_store import load_index
 from core.llm_engine import get_llm
@@ -37,11 +38,28 @@ def get_rag_chain():
 
     prompt = PromptTemplate.from_template(RAG_PROMPT_TEMPLATE)
 
+    # 🔥 Lấy docs
+    def get_docs(question):
+        return retriever.get_relevant_documents(question)
+
+    # 🔥 Format context
+    def format_context(docs):
+        return "\n\n".join(doc.page_content for doc in docs)
+
     rag_chain = (
-            {"context": retriever | format_docs, "question": RunnablePassthrough()}
-            | prompt
-            | llm
-            | StrOutputParser()
+            RunnableParallel({
+                "docs": RunnablePassthrough() | get_docs,
+                "question": RunnablePassthrough()
+            })
+            | RunnableParallel({
+                "context": lambda x: format_context(x["docs"]),
+                "question": lambda x: x["question"],
+                "docs": lambda x: x["docs"]
+            })
+                    | RunnableParallel({
+                "answer": prompt | llm | StrOutputParser(),
+                "docs": lambda x: x["docs"]
+            })
     )
 
     return rag_chain
