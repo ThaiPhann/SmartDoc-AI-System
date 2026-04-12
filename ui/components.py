@@ -2,7 +2,7 @@ import streamlit as st
 import os
 import shutil
 
-from core.document_processor import load_and_split_file
+from core.document_processor import load_and_split_pdf
 from core.vector_store import build_and_save_index
 from config import settings
 from core.rag_pipeline import get_rag_chain
@@ -125,7 +125,7 @@ def process_uploaded_files(uploaded_files):
             f.write(file.getbuffer())
 
         try:
-            chunks = load_and_split_file(
+            chunks = load_and_split_pdf(
                 path,
                 st.session_state.chunk_size,
                 st.session_state.chunk_overlap
@@ -230,7 +230,7 @@ def render_chat():
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 try:
-                    rag = get_rag_chain()
+                    rag = get_rag_chain(prompt)
                     response = rag.invoke(prompt)
 
                     st.markdown(response)
