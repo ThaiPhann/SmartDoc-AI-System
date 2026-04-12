@@ -1,3 +1,6 @@
+import uuid
+from datetime import datetime
+
 import streamlit as st
 import os
 import shutil
@@ -27,6 +30,7 @@ def render_chat_history():
                 with st.chat_message(msg["role"]):
                     st.markdown(msg["content"])
 
+
 # Render action buttons
 def render_actions():
     st.divider()
@@ -37,7 +41,7 @@ def render_actions():
         st.session_state.confirm_clear_chat = False
 
     if not st.session_state.confirm_clear_chat:
-        if st.button("🗑️ Clear Chat History", key="btn_clear_chat"):
+        if st.button("Clear Chat History", key="btn_clear_chat"):
             st.session_state.confirm_clear_chat = True
             st.rerun()
     else:
@@ -47,6 +51,7 @@ def render_actions():
         with col1:
             if st.button("✅ Yes, delete", key="btn_confirm_clear_chat"):
                 st.session_state.messages = []
+                st.session_state.session_id = str(uuid.uuid4())
                 st.session_state.confirm_clear_chat = False
                 st.success("Chat history cleared!")
                 st.rerun()
@@ -76,7 +81,8 @@ def render_actions():
                         shutil.rmtree(settings.FAISS_INDEX_DIR)
 
                     os.makedirs(settings.FAISS_INDEX_DIR, exist_ok=True)
-
+                    st.session_state.session_id = str(uuid.uuid4())
+                    st.session_state.documents = []
                     st.session_state.confirm_clear_vector = False
                     st.success("Vector store cleared!")
                     st.rerun()
@@ -88,6 +94,7 @@ def render_actions():
             if st.button("❌ Cancel", key="btn_cancel_clear_vector"):
                 st.session_state.confirm_clear_vector = False
                 st.rerun()
+
 
 # Render Upload Section
 def render_upload_section():
@@ -101,6 +108,61 @@ def render_upload_section():
 
     if st.button("⚡ Process Documents", use_container_width=True):
         process_uploaded_files(uploaded_files)
+
+
+def render_document_list():
+    st.divider()
+    st.markdown("### 📂 Uploaded Documents")
+
+    docs = st.session_state.get("documents", [])
+
+    if not docs:
+        st.info("No documents uploaded.")
+        return
+
+    for doc in docs:
+        st.markdown(f"""
+        📄 **{doc['name']}**  
+        🕒 {doc['upload_date']}  
+        🏷️ {doc['type']}
+        """)
+
+
+def render_filter():
+    st.divider()
+    st.markdown("### 🔍 Filter Documents")
+
+    docs = st.session_state.get("documents", [])
+
+    if not docs:
+        st.info("No documents available.")
+        return None
+
+    options = ["All"] + [doc["name"] for doc in docs]
+
+    if st.session_state.get("clear_filter", False):
+        st.session_state.doc_filter = "All"
+        st.session_state.clear_filter = False
+
+    selected = st.selectbox(
+        "Select document",
+        options,
+        key="doc_filter"
+    )
+
+    st.caption(f"{len(docs)} documents loaded")
+
+    if selected != "All":
+        st.success(f"Filtering by: {selected}")
+
+        if st.button("Clear Filter", use_container_width=True):
+            st.session_state.clear_filter = True
+            st.rerun()
+
+        return {"source": selected}
+
+    return None
+
 
 # Process Uploaded Files
 def process_uploaded_files(uploaded_files):
@@ -123,6 +185,14 @@ def process_uploaded_files(uploaded_files):
 
         with open(path, "wb") as f:
             f.write(file.getbuffer())
+
+        doc_meta = {
+            "name": file.name,
+            "upload_date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "type": "PDF"
+        }
+
+        st.session_state.documents.append(doc_meta)
 
         try:
             chunks = load_and_split_pdf(
@@ -147,6 +217,7 @@ def process_uploaded_files(uploaded_files):
         st.success(f"✅ Processed {len(all_chunks)} chunks successfully!")
     else:
         st.warning("⚠️ No data processed.")
+
 
 def render_settings():
     st.divider()
@@ -207,11 +278,11 @@ def render_settings():
     - Larger chunks → better context
     """)
 
-##################################################
 
+# =====================================================================
 # Main Side
 # Render Chat
-def render_chat():
+def render_chat(filter_metadata):
     st.markdown("# 📚 SmartDoc AI")
     st.caption("🚀 Intelligent Document Q&A System")
 
@@ -230,21 +301,45 @@ def render_chat():
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 try:
-                    rag = get_rag_chain()
-                    response = rag.invoke(prompt)
+                    rag = get_rag_chain(filter_metadata, st.session_state.session_id)
+                    lang = detect_language(prompt)
+                    result = rag.invoke({
+                        "input": f"[LANG={lang}] {prompt}"
+                    },
+                        config={"configurable": {"session_id": st.session_state.session_id}})
 
-                    st.markdown(response)
+                    answer = result["answer"]
+                    docs = result["docs"]
+
+                    st.markdown(answer)
+
+                    if docs:
+                        st.markdown("#### 📄 Answer from documents:")
+
+                        unique_sources = set()
+
+                        for doc in docs:
+                            src = doc.metadata.get("source", "Unknown")
+                            filename = os.path.basename(src)
+                            unique_sources.add(filename)
+
+                        cols = st.columns(len(unique_sources))
+
+                        for i, file in enumerate(unique_sources):
+                            cols[i].markdown(f"`{file}`")
                     st.session_state.messages.append({
                         "role": "assistant",
-                        "content": response
+                        "content": answer
                     })
                 except ValueError as e:
                     st.warning("Please upload and process documents first before asking questions.")
 
                 except Exception as e:
                     st.error("⚠️ Something went wrong. Please try again later.")
-
-                    if st.checkbox("Show technical details"):
-                        st.exception(e)
+                    st.exception(e)
 
 
+def detect_language(text):
+    if any(char in text for char in "ăâđêôơưáàảãạ"):
+        return "vi"
+    return "en"
