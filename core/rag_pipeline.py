@@ -39,6 +39,8 @@ def get_cross_encoder(device="cpu"):
                 _cross_encoder_model = CrossEncoder("cross-encoder/ms-marco-MiniLM-L6-v2", device=device)
     return _cross_encoder_model
 
+
+
 def re_rank_documents(query, documents, top_k=5, device="cpu"):
     """
     Sắp xếp lại thứ hạng các tài liệu dựa trên mức độ liên quan đến truy vấn bằng Cross-Encoder.
@@ -52,29 +54,32 @@ def re_rank_documents(query, documents, top_k=5, device="cpu"):
         ranked_documents = [doc for _, doc in sorted_docs][:top_k]
         return ranked_documents
     except Exception as e:
+        print(f"[CrossEncoder] Error in re-ranking: {str(e)}")
         raise
 
 
-def get_rag_chain(query):
+import time
+def get_rag_chain(query, log_latency=False):
     """
-    Builds the Retrieval-Augmented Generation chain.
+    Builds the Retrieval-Augmented Generation chain with Cross-Encoder re-ranking.
+    Nếu log_latency=True, sẽ in thời gian từng bước.
     """
     try:
-        # Tải index và retriever
+        t0 = time.time() if log_latency else None
         vector_store = load_index()
         if not vector_store:
             raise ValueError("FAISS index not found. Please upload and process a document first.")
 
-        # Tăng số lượng tài liệu lấy từ retriever để re-rank
         initial_k = getattr(settings, "TOP_K_RETRIEVAL", 15)
         rerank_k = getattr(settings, "TOP_K_RERANK", 5)
         device = getattr(settings, "CROSS_ENCODER_DEVICE", "cpu")
 
         retriever = vector_store.as_retriever(search_kwargs={"k": initial_k})
         retrieved_docs = retriever.get_relevant_documents(query)
+        t1 = time.time() if log_latency else None
 
-        # Re-rank chỉ top rerank_k tài liệu tốt nhất
         re_ranked_docs = re_rank_documents(query, retrieved_docs, top_k=rerank_k, device=device)
+        t2 = time.time() if log_latency else None
 
         llm = get_llm()
         prompt = PromptTemplate.from_template(RAG_PROMPT_TEMPLATE)
@@ -86,7 +91,44 @@ def get_rag_chain(query):
             | StrOutputParser()
         )
 
+        if log_latency:
+            print(f"[Latency] Retrieval: {(t1-t0):.3f}s | Re-rank: {(t2-t1):.3f}s | Total: {(t2-t0):.3f}s")
+
         return rag_chain
     except Exception as e:
-        print(f"Error in creating RAG chain: {str(e)}")  # In lỗi chi tiết nếu có
+        print(f"Error in creating RAG chain: {str(e)}")
         raise
+
+# Hàm trả về kết quả chỉ dùng bi-encoder (không re-rank)
+def get_bi_encoder_results(query, top_k=5):
+    """
+    Trả về danh sách tài liệu từ bi-encoder (vector search) không qua re-rank.
+    """
+    try:
+        vector_store = load_index()
+        if not vector_store:
+            raise ValueError("FAISS index not found. Please upload and process a document first.")
+        retriever = vector_store.as_retriever(search_kwargs={"k": top_k})
+        retrieved_docs = retriever.get_relevant_documents(query)
+        return retrieved_docs
+    except Exception as e:
+        print(f"Error in bi-encoder retrieval: {str(e)}")
+        raise
+
+# Hàm so sánh kết quả bi-encoder và cross-encoder
+def compare_bi_vs_cross_encoder(query, top_k=10, rerank_k=5, device="cpu"):
+    """
+    So sánh kết quả giữa bi-encoder và cross-encoder re-ranking.
+    Trả về dict với hai danh sách tài liệu.
+    """
+    try:
+        bi_docs = get_bi_encoder_results(query, top_k=top_k)
+        cross_docs = re_rank_documents(query, bi_docs, top_k=rerank_k, device=device)
+        return {
+            "bi_encoder": [doc.page_content for doc in bi_docs],
+            "cross_encoder": [doc.page_content for doc in cross_docs]
+        }
+    except Exception as e:
+        print(f"Error in compare_bi_vs_cross_encoder: {str(e)}")
+        raise
+

@@ -5,7 +5,8 @@ from ui.components import (
     render_chat_history,
     render_upload_section,
     render_actions,
-    render_settings
+    render_settings,
+    render_rerank_comparison
 )
 
 st.set_page_config(
@@ -31,6 +32,7 @@ with st.sidebar:
     render_chat_history()
     render_actions()
     render_settings()
+    render_rerank_comparison()
 
 # Main UI
 render_chat()
