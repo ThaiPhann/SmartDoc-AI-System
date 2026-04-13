@@ -281,17 +281,48 @@ def render_settings():
 
 # =====================================================================
 # Main Side
-# Render Chat
+def detect_language(text):
+    if any(char in text for char in "ăâđêôơưáàảãạ"):
+        return "vi"
+    return "en"
+
+def _render_confidence_badge(meta: dict):
+    """Badge hiển thị confidence scores bên dưới mỗi câu trả lời."""
+    score   = meta.get("confidence_score", 0.0)
+    label   = meta.get("confidence_label", "medium")
+    hops    = meta.get("total_hops", 1)
+    retried = meta.get("retry_attempted", False)
+
+    icon  = {"high": "🟢", "medium": "🟡", "low": "🔴"}.get(label, "🟡")
+    title = (
+        f"{icon} Confidence: {score:.0%}  ·  Hops: {hops}"
+        + ("  ·  🔄 Retried" if retried else "")
+    )
+
+    with st.expander(title, expanded=False):
+        col1, col2, col3 = st.columns(3)
+        col1.metric("Relevance",  f"{meta.get('relevance_score', 0):.0%}")
+        col2.metric("Support",    f"{meta.get('support_score', 0):.0%}")
+        col3.metric("Confidence", f"{score:.0%}")
+
+        if meta.get("rewritten_query"):
+            st.caption(f"🔍 Rewritten: *{meta['rewritten_query']}*")
+        if meta.get("reasoning"):
+            st.caption(f"💭 Evaluator: {meta['reasoning']}")
+
+
 def render_chat(filter_metadata):
     st.markdown("# 📚 SmartDoc AI")
-    st.caption("🚀 Intelligent Document Q&A System")
+    st.caption("🚀 Self-RAG · Multi-hop · Confidence Scoring")
 
-    # Display chat
+    # ── Lịch sử chat ─────────────────────────────────────────────────────────
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
+            if msg["role"] == "assistant" and "meta" in msg:
+                _render_confidence_badge(msg["meta"])
 
-    # Input
+    # ── Input ─────────────────────────────────────────────────────────────────
     if prompt := st.chat_input("Ask something..."):
         st.session_state.messages.append({"role": "user", "content": prompt})
 
@@ -299,47 +330,60 @@ def render_chat(filter_metadata):
             st.markdown(prompt)
 
         with st.chat_message("assistant"):
-            with st.spinner("Thinking..."):
-                try:
-                    rag = get_rag_chain(filter_metadata, st.session_state.session_id)
-                    lang = detect_language(prompt)
-                    result = rag.invoke({
-                        "input": f"[LANG={lang}] {prompt}"
-                    },
-                        config={"configurable": {"session_id": st.session_state.session_id}})
+            status = st.status("🔍 Processing...", expanded=False)
 
-                    answer = result["answer"]
-                    docs = result["docs"]
+            try:
+                with status:
+                    st.write("✏️ Rewriting query...")
 
-                    st.markdown(answer)
+                # filter "All" → None (không filter)
+                active_filter = (
+                    filter_metadata
+                    if filter_metadata and filter_metadata != "All"
+                    else None
+                )
 
-                    if docs:
-                        st.markdown("#### 📄 Answer from documents:")
+                chain  = get_rag_chain(active_filter, st.session_state.session_id)
+                result = chain.invoke(
+                    {"input": prompt},
+                    config={"configurable": {"session_id": st.session_state.session_id}},
+                )
 
-                        unique_sources = set()
+                answer = result["answer"]
+                meta   = result.get("meta", {})
 
-                        for doc in docs:
-                            src = doc.metadata.get("source", "Unknown")
-                            filename = os.path.basename(src)
-                            unique_sources.add(filename)
+                status.update(
+                    label=(
+                        f"✅ Done — {meta.get('total_hops', 1)} hop(s)"
+                        + (" · 🔄 Retried" if meta.get('retry_attempted') else "")
+                    ),
+                    state="complete",
+                )
 
-                        cols = st.columns(len(unique_sources))
+                # Warning nếu confidence thấp sau retry
+                if meta.get("warning"):
+                    st.warning(meta["warning"])
 
-                        for i, file in enumerate(unique_sources):
-                            cols[i].markdown(f"`{file}`")
-                    st.session_state.messages.append({
-                        "role": "assistant",
-                        "content": answer
-                    })
-                except ValueError as e:
-                    st.warning("Please upload and process documents first before asking questions.")
+                # Câu trả lời
+                st.markdown(answer)
 
-                except Exception as e:
-                    st.error("⚠️ Something went wrong. Please try again later.")
+                # Confidence badge
+                _render_confidence_badge(meta)
+
+                # Lưu session
+                st.session_state.messages.append({
+                    "role":    "assistant",
+                    "content": answer,
+                    "meta":    meta,
+                })
+
+            except ValueError:
+                status.update(label="❌ Error", state="error")
+                st.warning("Please upload and process documents first before asking questions.")
+            except Exception as e:
+                status.update(label="❌ Error", state="error")
+                st.error("⚠️ Something went wrong. Please try again later.")
+                if st.checkbox("View error details"):
                     st.exception(e)
 
 
-def detect_language(text):
-    if any(char in text for char in "ăâđêôơưáàảãạ"):
-        return "vi"
-    return "en"
