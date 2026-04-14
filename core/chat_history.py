@@ -8,13 +8,13 @@ class ChatHistoryManager:
             st.session_state.messages = []
 
     def add_message(self, role: str, content: str, citations=None):
-        """Q2: Lưu message + citations vào session_state."""
+        """Lưu message + citations vào session_state."""
         st.session_state.messages.append(
             {"role": role, "content": content, "citations": citations}
         )
 
     def display_sidebar(self):
-        """Q2: Hiển thị lịch sử các câu hỏi trong sidebar."""
+        """Hiển thị lịch sử các câu hỏi trong sidebar."""
         st.divider()
         st.subheader("📜 Lịch sử hỏi đáp")
 
@@ -33,6 +33,5 @@ class ChatHistoryManager:
         for msg in st.session_state.messages:
             with st.chat_message(msg["role"]):
                 st.markdown(msg["content"])
-                # Q5: Hiển thị lại citation nếu có (không bị mất sau rerun)
                 if msg.get("citations"):
                     CitationTracker.display_with_highlight(msg["citations"])

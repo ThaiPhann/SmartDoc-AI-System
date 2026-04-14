@@ -8,10 +8,10 @@ class MultiDocStore:
         self.vector_db = None
 
     def add_documents(self, new_docs: list, filename: str):
-        """Q8: Thêm docs + gắn metadata đầy đủ (source, upload_date, upload_date_day, file_type)."""
+        """Thêm docs + gắn metadata đầy đủ (source, upload_date, upload_date_day, file_type)."""
         now = datetime.datetime.now()
-        upload_time = now.strftime("%d/%m/%Y %H:%M")   # để hiển thị
-        upload_day  = now.strftime("%d/%m/%Y")          # để filter (bỏ phần giờ)
+        upload_time = now.strftime("%d/%m/%Y %H:%M")
+        upload_day  = now.strftime("%d/%m/%Y")
         basename = filename.split("/")[-1].split("\\")[-1]
 
         for doc in new_docs:
@@ -31,7 +31,7 @@ class MultiDocStore:
         filter_file: str | None = None,
         filter_date: str | None = None,
     ) -> list:
-        """Q8: Tìm kiếm với metadata filtering theo tên file và/hoặc ngày upload."""
+        """Tìm kiếm với metadata filtering theo tên file và/hoặc ngày upload."""
         if not self.vector_db:
             return []
 
@@ -53,7 +53,7 @@ class MultiDocStore:
         return sorted(set(d.metadata.get("source", "?") for d in docs))
 
     def list_upload_dates(self) -> list[str]:
-        """Q8: Liệt kê các ngày upload duy nhất (dd/mm/yyyy), mới nhất lên đầu."""
+        """Liệt kê các ngày upload duy nhất (dd/mm/yyyy), mới nhất lên đầu."""
         if not self.vector_db:
             return []
         docs = self.vector_db.docstore._dict.values()
@@ -63,7 +63,7 @@ class MultiDocStore:
         )
 
     def list_documents_metadata(self) -> list[dict]:
-        """Q8: Trả về metadata đầy đủ của từng file (1 entry/file, không trùng)."""
+        """Trả về metadata đầy đủ của từng file (1 entry/file, không trùng)."""
         if not self.vector_db:
             return []
         seen: set[str] = set()

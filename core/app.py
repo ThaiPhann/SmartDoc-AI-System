@@ -1,6 +1,6 @@
 import os
 import streamlit as st
-from langchain_community.document_loaders import PyPDFLoader
+from langchain_community.document_loaders import PDFPlumberLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_ollama import OllamaLLM
@@ -15,20 +15,24 @@ st.set_page_config(page_title="SmartDoc AI", layout="wide")
 # ── Session state init ────────────────────────────────────────────────────────
 if "store" not in st.session_state:
     st.session_state.emb = HuggingFaceEmbeddings(
-        model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+        model_name="sentence-transformers/paraphrase-multilingual-mpnet-base-v2"  # 768-dim
     )
     st.session_state.store = MultiDocStore(st.session_state.emb)
     st.session_state.history = ChatHistoryManager()
 
 history_mgr: ChatHistoryManager = st.session_state.history
 doc_store: MultiDocStore = st.session_state.store
-llm = OllamaLLM(model="qwen2.5:7b")
+
+try:
+    llm = OllamaLLM(model="qwen2.5:7b")
+except Exception as e:
+    st.error(f"❌ Không thể kết nối Ollama. Hãy kiểm tra Ollama đang chạy. Chi tiết: {e}")
+    st.stop()
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.header("📂 Quản lý tài liệu")
 
-    # Q8: Upload nhiều PDF cùng lúc
     uploaded_files = st.file_uploader(
         "Upload PDF", type="pdf", accept_multiple_files=True
     )
@@ -38,37 +42,54 @@ with st.sidebar:
             progress = st.progress(0)
             for idx, f in enumerate(uploaded_files):
                 tmp_path = f"tmp_{f.name}"
-                with open(tmp_path, "wb") as tmp:
-                    tmp.write(f.getbuffer())
-                loader = PyPDFLoader(tmp_path)
-                splits = RecursiveCharacterTextSplitter(
-                    chunk_size=1200, chunk_overlap=200
-                ).split_documents(loader.load())
-                doc_store.add_documents(splits, f.name)
-                os.remove(tmp_path)
+                try:
+                    # Ghi file tạm
+                    with open(tmp_path, "wb") as tmp:
+                        tmp.write(f.getbuffer())
+
+                    # Loading
+                    loader = PDFPlumberLoader(tmp_path)
+                    raw_docs = loader.load()
+
+                    # Splitting
+                    with st.spinner(f"Splitting '{f.name}'..."):
+                        splitter = RecursiveCharacterTextSplitter(
+                            chunk_size=1000, chunk_overlap=100  # đúng theo tài liệu
+                        )
+                        splits = splitter.split_documents(raw_docs)
+
+                    # Creating embeddings + indexing
+                    with st.spinner(f"Creating embeddings '{f.name}'..."):
+                        doc_store.add_documents(splits, f.name)
+
+                except Exception as e:
+                    st.error(f"❌ Lỗi khi xử lý '{f.name}': {e}. Kiểm tra định dạng file (phải là PDF).")
+                finally:
+                    if os.path.exists(tmp_path):
+                        os.remove(tmp_path)
+
                 progress.progress((idx + 1) / len(uploaded_files))
-            st.success(f"✅ Đã nạp {len(uploaded_files)} tài liệu!")
+
+            st.success(f"✅ PDF uploaded successfully! Đã nạp {len(uploaded_files)} tài liệu.")
         else:
             st.warning("Vui lòng chọn ít nhất 1 file PDF.")
 
     st.divider()
 
-    # ── Q8: Filter theo metadata ──────────────────────────────────────────────
+    # ── Filter theo metadata ──────────────────────────────────────────────────
     st.subheader("🔍 Lọc tài liệu")
 
-    # Filter 1: theo tên file
     available_files = doc_store.list_files()
     selected_file = st.selectbox(
         "Theo tên file:", ["Tất cả"] + available_files
     )
 
-    # Filter 2: theo ngày upload
     available_dates = doc_store.list_upload_dates()
     selected_date = st.selectbox(
         "Theo ngày upload:", ["Tất cả"] + available_dates
     )
 
-    # ── Q8: Xem metadata từng document ───────────────────────────────────────
+    # ── Metadata từng document ────────────────────────────────────────────────
     doc_meta_list = doc_store.list_documents_metadata()
     if doc_meta_list:
         st.divider()
@@ -81,7 +102,7 @@ with st.sidebar:
                     f"- **Loại:** {doc_meta['file_type']}"
                 )
 
-    # Q2: Lịch sử hỏi đáp
+    # Lịch sử hỏi đáp
     history_mgr.display_sidebar()
 
 # ── Main area ─────────────────────────────────────────────────────────────────
@@ -90,13 +111,12 @@ st.title("🤖 SmartDoc AI — RAG System")
 if not doc_store.list_files():
     st.info("👆 Hãy upload và nạp tài liệu PDF ở sidebar để bắt đầu.")
 
-# Q2: Hiển thị toàn bộ lịch sử hội thoại (kèm citations)
+# Hiển thị toàn bộ lịch sử hội thoại (kèm citations)
 history_mgr.display_chat_interface()
 
 # ── Chat input ────────────────────────────────────────────────────────────────
 if prompt := st.chat_input("Nhập câu hỏi của bạn..."):
 
-    # Hiển thị ngay câu hỏi user
     with st.chat_message("user"):
         st.markdown(prompt)
 
@@ -109,7 +129,6 @@ if prompt := st.chat_input("Nhập câu hỏi của bạn..."):
     citations = CitationTracker.extract_sources(relevant_docs) if relevant_docs else []
     context_text = "\n\n---\n\n".join([d.page_content for d in relevant_docs])
 
-    # Q8: Ghi rõ tài liệu đang dùng
     doc_sources = (
         ", ".join(sorted(set(c["file"] for c in citations)))
         if citations else "không có"
@@ -143,14 +162,19 @@ bạn PHẢI trả lời đúng câu này (không thêm gì): \
     if full_prompt is None:
         response = REFUSAL_PHRASE
     else:
-        with st.spinner("Đang tìm kiếm câu trả lời..."):
-            response = llm.invoke(full_prompt)
+        try:
+            with st.spinner("Processing your query..."):
+                response = llm.invoke(full_prompt)
+        except Exception as e:
+            response = REFUSAL_PHRASE
+            st.error(f"❌ Lỗi khi gọi LLM: {e}. Kiểm tra Ollama đang chạy.")
 
-    # ── Citations ──────────────────────────────────────────────────────────────
+    # ── Response + Citations ───────────────────────────────────────────────────
     is_refusal = REFUSAL_PHRASE in response or response.strip() == REFUSAL_PHRASE
     final_citations = None if is_refusal else (citations if citations else None)
 
     with st.chat_message("assistant"):
+        st.markdown("**Response**")
         st.markdown(response)
         if final_citations:
             CitationTracker.display_with_highlight(final_citations, query=prompt)
