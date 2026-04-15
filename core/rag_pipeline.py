@@ -10,9 +10,17 @@ from langchain_core.runnables import RunnablePassthrough, RunnableParallel
 from langchain_core.output_parsers import StrOutputParser
 from langchain.chains import RetrievalQA
 
+from langchain.retrievers import BM25Retriever, EnsembleRetriever # để kết hợp thêm cách tìm kiếm theo từ khoá, nhớ pip install rank_bm25
+
 from core.vector_store import load_index
 from core.llm_engine import get_llm
 from config import settings
+
+def create_bm25_retriever(vector_store):
+    docs = vector_store.docstore._dict.values()
+    bm25 = BM25Retriever.from_documents(list(docs))
+    bm25.k = settings.TOP_K_RETRIEVAL
+    return bm25
 
 _session_store: dict[str, BaseChatMessageHistory] = {}
 
@@ -120,12 +128,31 @@ def get_rag_chain(filter_metadata=None, session_id: str = "default"):
     if not vector_store:
         raise ValueError("FAISS index not found. Please upload and process a document first.")
 
-    retriever = vector_store.as_retriever(
+    # Nếu muốn dùng riêng vector retriever, không kết hợp với BM25:
+    # retriever = vector_store.as_retriever(
+    #     search_kwargs={
+    #         "k": settings.TOP_K_RETRIEVAL,
+    #         "filter": filter_metadata
+    #     }
+    # )
+
+    # Vector retriever
+    vector_retriever = vector_store.as_retriever(
         search_kwargs={
             "k": settings.TOP_K_RETRIEVAL,
             "filter": filter_metadata
         }
     )
+
+    # BM25 retriever
+    bm25_retriever = create_bm25_retriever(vector_store)
+
+    # Hybrid retriever (kết hợp vector + BM25)
+    retriever = EnsembleRetriever(
+        retrievers=[vector_retriever, bm25_retriever],
+        weights=[0.5, 0.5]
+    )
+
     llm = get_llm()
 
     history_aware_retriever = create_history_aware_retriever(
