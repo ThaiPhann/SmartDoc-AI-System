@@ -132,3 +132,39 @@ def compare_bi_vs_cross_encoder(query, top_k=10, rerank_k=5, device="cpu"):
         print(f"Error in compare_bi_vs_cross_encoder: {str(e)}")
         raise
 
+def rewrite_query(query):
+    """
+    Tùy chọn: Sử dụng LLM để viết lại truy vấn nếu cần thiết, giúp cải thiện kết quả retrieval.
+    """
+    try:
+        llm = get_llm()
+        rewrite_prompt = f"Hãy viết lại câu hỏi sau cho rõ ràng, cụ thể và dễ truy xuất thông tin hơn:\n{query}"
+        rewritten_query = llm.invoke(rewrite_prompt)
+        return rewritten_query.strip()
+    except Exception as e:
+        print(f"Error in rewriting query: {str(e)}")
+        raise
+
+def get_self_rag_chain(query, max_iterations=3, log_latency=False):
+    """
+    RAG chain có khả năng tự cải thiện bằng cách sử dụng phản hồi của chính nó.
+    """
+    try:
+        for i in range(max_iterations):
+            rag_chain = get_rag_chain(query, log_latency=log_latency)
+            answer = rag_chain.invoke(query)
+            print(f"Iteration {i+1} - Answer: {answer}")
+
+            # Đánh giá phản hồi và nếu không đủ tốt, có thể điều chỉnh truy vấn hoặc cách lấy tài liệu
+            review_prompt = f"Đánh giá câu trả lời sau dựa trên context: {answer}\nCâu trả lời có chính xác, đầy đủ không? Nếu không, hãy đề xuất cải thiện."
+            review_llm = get_llm()
+            review = review_llm.invoke(review_prompt)
+
+            if "đầy đủ" in review.lower() or "chính xác" in review.lower():
+                return answer
+            # Viết lại truy vấn để cải thiện kết quả retrieval cho lần tiếp theo
+            query = rewrite_query(query)
+        return answer
+    except Exception as e:
+        print(f"Error in creating self-improving RAG chain: {str(e)}")
+        raise
