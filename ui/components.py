@@ -1,3 +1,6 @@
+import uuid
+from datetime import datetime
+
 import streamlit as st
 import os
 import shutil
@@ -28,6 +31,7 @@ def render_chat_history():
                 with st.chat_message(msg["role"]):
                     st.markdown(msg["content"])
 
+
 # Render action buttons
 def render_actions():
     st.divider()
@@ -38,7 +42,7 @@ def render_actions():
         st.session_state.confirm_clear_chat = False
 
     if not st.session_state.confirm_clear_chat:
-        if st.button("🗑️ Clear Chat History", key="btn_clear_chat"):
+        if st.button("Clear Chat History", key="btn_clear_chat"):
             st.session_state.confirm_clear_chat = True
             st.rerun()
     else:
@@ -48,6 +52,7 @@ def render_actions():
         with col1:
             if st.button("✅ Yes, delete", key="btn_confirm_clear_chat"):
                 st.session_state.messages = []
+                st.session_state.session_id = str(uuid.uuid4())
                 st.session_state.confirm_clear_chat = False
                 st.success("Chat history cleared!")
                 st.rerun()
@@ -77,7 +82,8 @@ def render_actions():
                         shutil.rmtree(settings.FAISS_INDEX_DIR)
 
                     os.makedirs(settings.FAISS_INDEX_DIR, exist_ok=True)
-
+                    st.session_state.session_id = str(uuid.uuid4())
+                    st.session_state.documents = []
                     st.session_state.confirm_clear_vector = False
                     st.success("Vector store cleared!")
                     st.rerun()
@@ -89,7 +95,6 @@ def render_actions():
             if st.button("❌ Cancel", key="btn_cancel_clear_vector"):
                 st.session_state.confirm_clear_vector = False
                 st.rerun()
-
 # Render Upload Section
 def render_upload_section():
     st.header("📂 Document Upload")
@@ -102,6 +107,61 @@ def render_upload_section():
 
     if st.button("⚡ Process Documents", use_container_width=True):
         process_uploaded_files(uploaded_files)
+
+
+def render_document_list():
+    st.divider()
+    st.markdown("### 📂 Uploaded Documents")
+
+    docs = st.session_state.get("documents", [])
+
+    if not docs:
+        st.info("No documents uploaded.")
+        return
+
+    for doc in docs:
+        st.markdown(f"""
+        📄 **{doc['name']}**  
+        🕒 {doc['upload_date']}  
+        🏷️ {doc['type']}
+        """)
+
+
+def render_filter():
+    st.divider()
+    st.markdown("### 🔍 Filter Documents")
+
+    docs = st.session_state.get("documents", [])
+
+    if not docs:
+        st.info("No documents available.")
+        return None
+
+    options = ["All"] + [doc["name"] for doc in docs]
+
+    if st.session_state.get("clear_filter", False):
+        st.session_state.doc_filter = "All"
+        st.session_state.clear_filter = False
+
+    selected = st.selectbox(
+        "Select document",
+        options,
+        key="doc_filter"
+    )
+
+    st.caption(f"{len(docs)} documents loaded")
+
+    if selected != "All":
+        st.success(f"Filtering by: {selected}")
+
+        if st.button("Clear Filter", use_container_width=True):
+            st.session_state.clear_filter = True
+            st.rerun()
+
+        return {"source": selected}
+
+    return None
+
 
 # Process Uploaded Files
 def process_uploaded_files(uploaded_files):
@@ -124,6 +184,14 @@ def process_uploaded_files(uploaded_files):
 
         with open(path, "wb") as f:
             f.write(file.getbuffer())
+
+        doc_meta = {
+            "name": file.name,
+            "upload_date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "type": "PDF"
+        }
+
+        st.session_state.documents.append(doc_meta)
 
         try:
             chunks = load_and_split_pdf(
@@ -149,29 +217,29 @@ def process_uploaded_files(uploaded_files):
     else:
         st.warning("⚠️ No data processed.")
 
-def render_rerank_comparison():
-    st.divider()
-    st.markdown("### 🔎 Compare Bi-Encoder & Cross-Encoder")
-    st.caption("Compare the results of data retrieval and re-ranking for a question..")
+# def render_rerank_comparison():
+#     st.divider()
+#     st.markdown("### 🔎 Compare Bi-Encoder & Cross-Encoder")
+#     st.caption("Compare the results of data retrieval and re-ranking for a question..")
 
-    with st.form("rerank_compare_form"):
-        query = st.text_input("Enter a question to compare:", key="rerank_compare_query")
-        top_k = st.slider("Number of results from bi-encoder", 3, 20, 8)
-        rerank_k = st.slider("Number of re-ranked results", 1, 10, 3)
-        submitted = st.form_submit_button("Compare")
+#     with st.form("rerank_compare_form"):
+#         query = st.text_input("Enter a question to compare:", key="rerank_compare_query")
+#         top_k = st.slider("Number of results from bi-encoder", 3, 20, 8)
+#         rerank_k = st.slider("Number of re-ranked results", 1, 10, 3)
+#         submitted = st.form_submit_button("Compare")
 
-    if submitted and query:
-        with st.spinner("Comparing..."):
-            try:
-                result = compare_bi_vs_cross_encoder(query, top_k=top_k, rerank_k=rerank_k)
-                st.markdown("#### Bi-Encoder Results (Retrieval)")
-                for i, doc in enumerate(result["bi_encoder"]):
-                    st.markdown(f"**{i+1}.** {doc[:300]}{'...' if len(doc)>300 else ''}")
-                st.markdown("#### Cross-Encoder Results (Re-ranking)")
-                for i, doc in enumerate(result["cross_encoder"]):
-                    st.markdown(f"**{i+1}.** {doc[:300]}{'...' if len(doc)>300 else ''}")
-            except Exception as e:
-                st.error(f"Error while comparing: {e}")
+#     if submitted and query:
+#         with st.spinner("Comparing..."):
+#             try:
+#                 result = compare_bi_vs_cross_encoder(query, top_k=top_k, rerank_k=rerank_k)
+#                 st.markdown("#### Bi-Encoder Results (Retrieval)")
+#                 for i, doc in enumerate(result["bi_encoder"]):
+#                     st.markdown(f"**{i+1}.** {doc[:300]}{'...' if len(doc)>300 else ''}")
+#                 st.markdown("#### Cross-Encoder Results (Re-ranking)")
+#                 for i, doc in enumerate(result["cross_encoder"]):
+#                     st.markdown(f"**{i+1}.** {doc[:300]}{'...' if len(doc)>300 else ''}")
+#             except Exception as e:
+#                 st.error(f"Error while comparing: {e}")
 
 
 def render_settings():
@@ -180,7 +248,8 @@ def render_settings():
 
     preset = st.selectbox(
         "⚡ Preset",
-        ["Custom", "Fast", "Balanced", "High Accuracy"]
+        ["Custom", "Fast", "Balanced", "High Accuracy"],
+        key="preset_selectbox_1"  # Thêm key duy nhất
     )
 
     if preset == "Fast":
@@ -232,21 +301,50 @@ def render_settings():
     - Smaller chunks → better precision
     - Larger chunks → better context
     """)
-
-##################################################
-
+# =====================================================================
 # Main Side
-# Render Chat
-def render_chat():
-    st.markdown("# 📚 SmartDoc AI")
-    st.caption("🚀 Intelligent Document Q&A System")
+def detect_language(text):
+    if any(char in text for char in "ăâđêôơưáàảãạ"):
+        return "vi"
+    return "en"
 
-    # Display chat
+def _render_confidence_badge(meta: dict):
+    """Badge hiển thị confidence scores bên dưới mỗi câu trả lời."""
+    score   = meta.get("confidence_score", 0.0)
+    label   = meta.get("confidence_label", "medium")
+    hops    = meta.get("total_hops", 1)
+    retried = meta.get("retry_attempted", False)
+
+    icon  = {"high": "🟢", "medium": "🟡", "low": "🔴"}.get(label, "🟡")
+    title = (
+        f"{icon} Confidence: {score:.0%}  ·  Hops: {hops}"
+        + ("  ·  🔄 Retried" if retried else "")
+    )
+
+    with st.expander(title, expanded=False):
+        col1, col2, col3 = st.columns(3)
+        col1.metric("Relevance",  f"{meta.get('relevance_score', 0):.0%}")
+        col2.metric("Support",    f"{meta.get('support_score', 0):.0%}")
+        col3.metric("Confidence", f"{score:.0%}")
+
+        if meta.get("rewritten_query"):
+            st.caption(f"🔍 Rewritten: *{meta['rewritten_query']}*")
+        if meta.get("reasoning"):
+            st.caption(f"💭 Evaluator: {meta['reasoning']}")
+
+
+def render_chat(filter_metadata):
+    st.markdown("# 📚 SmartDoc AI")
+    st.caption("🚀 Self-RAG · Multi-hop · Confidence Scoring")
+
+    # ── Lịch sử chat ─────────────────────────────────────────────────────────
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
+            if msg["role"] == "assistant" and "meta" in msg:
+                _render_confidence_badge(msg["meta"])
 
-    # Input
+    # ── Input ─────────────────────────────────────────────────────────────────
     if prompt := st.chat_input("Ask something..."):
         st.session_state.messages.append({"role": "user", "content": prompt})
 
@@ -254,23 +352,60 @@ def render_chat():
             st.markdown(prompt)
 
         with st.chat_message("assistant"):
-            with st.spinner("Thinking..."):
-                try:
-                    rag = get_rag_chain(prompt)
-                    response = rag.invoke(prompt)
+            status = st.status("🔍 Processing...", expanded=False)
 
-                    st.markdown(response)
-                    st.session_state.messages.append({
-                        "role": "assistant",
-                        "content": response
-                    })
-                except ValueError as e:
-                    st.warning("Please upload and process documents first before asking questions.")
+            try:
+                with status:
+                    st.write("✏️ Rewriting query...")
 
-                except Exception as e:
-                    st.error("⚠️ Something went wrong. Please try again later.")
+                # filter "All" → None (không filter)
+                active_filter = (
+                    filter_metadata
+                    if filter_metadata and filter_metadata != "All"
+                    else None
+                )
 
-                    if st.checkbox("Show technical details"):
-                        st.exception(e)
+                chain  = get_rag_chain(active_filter, st.session_state.session_id)
+                result = chain.invoke(
+                    {"input": prompt},
+                    config={"configurable": {"session_id": st.session_state.session_id}},
+                )
+
+                answer = result["answer"]
+                meta   = result.get("meta", {})
+
+                status.update(
+                    label=(
+                        f"✅ Done — {meta.get('total_hops', 1)} hop(s)"
+                        + (" · 🔄 Retried" if meta.get('retry_attempted') else "")
+                    ),
+                    state="complete",
+                )
+
+                # Warning nếu confidence thấp sau retry
+                if meta.get("warning"):
+                    st.warning(meta["warning"])
+
+                # Câu trả lời
+                st.markdown(answer)
+
+                # Confidence badge
+                _render_confidence_badge(meta)
+
+                # Lưu session
+                st.session_state.messages.append({
+                    "role":    "assistant",
+                    "content": answer,
+                    "meta":    meta,
+                })
+
+            except ValueError:
+                status.update(label="❌ Error", state="error")
+                st.warning("Please upload and process documents first before asking questions.")
+            except Exception as e:
+                status.update(label="❌ Error", state="error")
+                st.error("⚠️ Something went wrong. Please try again later.")
+                if st.checkbox("View error details"):
+                    st.exception(e)
 
 
