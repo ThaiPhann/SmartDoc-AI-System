@@ -35,3 +35,5 @@ LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "qwen3.5:397b-cloud")
 CROSS_ENCODER_DEVICE = os.getenv("CROSS_ENCODER_DEVICE", "cpu")
 
 MAX_UPLOAD_SIZE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", 15))
+
+HF_TOKEN = os.getenv("HF_TOKEN", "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")

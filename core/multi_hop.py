@@ -2,7 +2,6 @@ import logging
 from dataclasses import dataclass, field
 from langchain_core.documents import Document
 from langchain_core.prompts import ChatPromptTemplate
-from core.rag_pipeline import re_rank_documents
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +56,8 @@ def run_multi_hop_retrieval(
     - Vòng 2+: Chỉ chạy nếu needs_more_info=True,
                sinh follow-up query từ partial answer
     """
+    from core.rag_pipeline import re_rank_documents
+
     result = MultiHopResult(final_query=rewritten_query)
     current_query = rewritten_query
     partial_answer = ""

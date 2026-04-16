@@ -20,6 +20,9 @@ import faiss
 import numpy as np
 
 import threading
+from huggingface_hub import login
+
+login(token=settings.HF_TOKEN)
 
 
 import logging
