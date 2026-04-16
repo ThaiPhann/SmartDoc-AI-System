@@ -195,18 +195,21 @@ def get_rag_chain(filter_metadata=None, session_id: str = "default", log_latency
             docs    = hop_result.all_docs
             context = hop_result.combined_context
 
+            print(f"Docs retrieved in Hop 1: {docs}")
+            print(f"Combined context in Hop 1: {context[:500]}...")
+
             if log_latency:
                 t3 = time.time()  # Thời gian sau Multi-hop retrieval
                 print(f"Time to complete Multi-hop Retrieval: {(t3 - t2):.3f}s")
 
-
-            # ── 3. Sinh câu trả lời lần đầu ──────────────────────────────────
+            # ── 3. Sinh câu trả lời từ context đã re-rank (Câu trả lời lần đầu) ──────────────────────────────────
             answer = (QA_PROMPT | llm | StrOutputParser()).invoke({
                 "input": question,
                 "context": context,
             })
+            logger.info(f"Answer (first pass): {answer}")
 
-            # ── 4. Self-RAG Evaluation ────────────────────────────────────────
+            # ── 4. Self-RAG Evaluation (Đánh giá độ tin cậy của câu trả lời) ─────────────────
             eval_result = evaluate_answer(
                 question=question,
                 context=context,
@@ -217,7 +220,6 @@ def get_rag_chain(filter_metadata=None, session_id: str = "default", log_latency
             retry_attempted = False
             warning         = None
 
-            
             # ── 5. Retry nếu cần ─────────────────────────────────────────────
             if eval_result.needs_retry:
                 retry_attempted = True
@@ -255,19 +257,9 @@ def get_rag_chain(filter_metadata=None, session_id: str = "default", log_latency
                         "Tài liệu có thể không chứa đủ thông tin."
                     )
 
-                # # ── 6. Re-rank documents using Cross-Encoder (Sắp xếp lại tài liệu dựa trên câu hỏi và câu trả lời)
-                # ranked_docs = re_rank_documents(question, docs, top_k=5, device="cpu")
-                # ranked_context = format_docs(ranked_docs)  # Sử dụng tài liệu đã xếp hạng lại
-
-                # # ── 7. Sinh câu trả lời từ context đã re-rank (Câu trả lời cuối cùng) ─────────────────
-                # final_answer = (QA_PROMPT | llm | StrOutputParser()).invoke({
-                #     "input": question,
-                #     "context": ranked_context,
-                # })
-
-                # if log_latency:
-                #     t4 = time.time()  # Thời gian sau khi re-ranking và sinh câu trả lời
-                #     print(f"Time to complete re-ranking and generate final answer: {(t4 - t3):.3f}s")
+                if log_latency:
+                    t4 = time.time()  # Thời gian sau khi re-ranking và sinh câu trả lời
+                    print(f"Time to complete re-ranking and generate final answer: {(t4 - t3):.3f}s")
 
             return {
                 "answer": answer,
@@ -300,8 +292,7 @@ def get_rag_chain(filter_metadata=None, session_id: str = "default", log_latency
         return chain
     except Exception as e:
         logger.error(f"Error in get_rag_chain: {str(e)}")
-        raise
-    
+        raise   
     
 
 # Hàm trả về kết quả chỉ dùng bi-encoder (không re-rank)

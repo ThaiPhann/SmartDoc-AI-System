@@ -217,29 +217,29 @@ def process_uploaded_files(uploaded_files):
     else:
         st.warning("⚠️ No data processed.")
 
-# def render_rerank_comparison():
-#     st.divider()
-#     st.markdown("### 🔎 Compare Bi-Encoder & Cross-Encoder")
-#     st.caption("Compare the results of data retrieval and re-ranking for a question..")
+def render_rerank_comparison():
+    st.divider()
+    st.markdown("### 🔎 Compare Bi-Encoder & Cross-Encoder")
+    st.caption("Compare the results of data retrieval and re-ranking for a question..")
 
-#     with st.form("rerank_compare_form"):
-#         query = st.text_input("Enter a question to compare:", key="rerank_compare_query")
-#         top_k = st.slider("Number of results from bi-encoder", 3, 20, 8)
-#         rerank_k = st.slider("Number of re-ranked results", 1, 10, 3)
-#         submitted = st.form_submit_button("Compare")
+    with st.form("rerank_compare_form"):
+        query = st.text_input("Enter a question to compare:", key="rerank_compare_query")
+        top_k = st.slider("Number of results from bi-encoder", 3, 20, 8)
+        rerank_k = st.slider("Number of re-ranked results", 1, 10, 3)
+        submitted = st.form_submit_button("Compare")
 
-#     if submitted and query:
-#         with st.spinner("Comparing..."):
-#             try:
-#                 result = compare_bi_vs_cross_encoder(query, top_k=top_k, rerank_k=rerank_k)
-#                 st.markdown("#### Bi-Encoder Results (Retrieval)")
-#                 for i, doc in enumerate(result["bi_encoder"]):
-#                     st.markdown(f"**{i+1}.** {doc[:300]}{'...' if len(doc)>300 else ''}")
-#                 st.markdown("#### Cross-Encoder Results (Re-ranking)")
-#                 for i, doc in enumerate(result["cross_encoder"]):
-#                     st.markdown(f"**{i+1}.** {doc[:300]}{'...' if len(doc)>300 else ''}")
-#             except Exception as e:
-#                 st.error(f"Error while comparing: {e}")
+    if submitted and query:
+        with st.spinner("Comparing..."):
+            try:
+                result = compare_bi_vs_cross_encoder(query, top_k=top_k, rerank_k=rerank_k)
+                st.markdown("#### Bi-Encoder Results (Retrieval)")
+                for i, doc in enumerate(result["bi_encoder"]):
+                    st.markdown(f"**{i+1}.** {doc[:300]}{'...' if len(doc)>300 else ''}")
+                st.markdown("#### Cross-Encoder Results (Re-ranking)")
+                for i, doc in enumerate(result["cross_encoder"]):
+                    st.markdown(f"**{i+1}.** {doc[:300]}{'...' if len(doc)>300 else ''}")
+            except Exception as e:
+                st.error(f"Error while comparing: {e}")
 
 
 def render_settings():

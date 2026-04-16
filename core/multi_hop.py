@@ -2,6 +2,7 @@ import logging
 from dataclasses import dataclass, field
 from langchain_core.documents import Document
 from langchain_core.prompts import ChatPromptTemplate
+from core.rag_pipeline import re_rank_documents
 
 logger = logging.getLogger(__name__)
 
@@ -73,13 +74,16 @@ def run_multi_hop_retrieval(
             logger.info(f"[Hop {hop_num}] No docs retrieved, stopping.")
             break
 
+         # ── Re-rank documents using Cross-Encoder ───────────────────────
+        reranked_docs = re_rank_documents(original_question, docs, top_k=5, device="cpu")
+
         context_snippet = "\n".join(d.page_content[:300] for d in docs[:3])
         partial_answer = context_snippet[:300]
 
         result.add_hop(HopResult(
             hop_number=hop_num,
             query_used=current_query,
-            docs_retrieved=docs,
+            docs_retrieved=reranked_docs,
             partial_answer=partial_answer,
         ))
 
