@@ -1,11 +1,10 @@
 from langchain.chains import create_history_aware_retriever
-from langchain_core.prompts import PromptTemplate , ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.chat_history import BaseChatMessageHistory
 from langchain_core.runnables import RunnablePassthrough
-from langchain_core.runnables import RunnablePassthrough, RunnableLambda
-
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables.history import RunnableWithMessageHistory
+from langchain_community.chat_message_histories import ChatMessageHistory
 
 from core.vector_store import load_index
 from core.llm_engine import get_llm
@@ -135,169 +134,173 @@ def re_rank_documents(query, documents, top_k=5, device="cpu"):
 
 import time
 def get_rag_chain(filter_metadata=None, session_id: str = "default", log_latency=False):
-    """
-    Advanced RAG chain tích hợp:
-    - Cross-Encoder re-ranking
-    - Query Rewriting
-    - Multi-hop Retrieval (tối đa 3 vòng)
-    - Self-RAG Evaluation + Retry
-    - Conversational Memory
-
-    Trả về dict: {"answer": str, "docs": list, "meta": dict}
-    Nếu log_latency=True, sẽ in thời gian từng bước.
-    """   
-    t0 = time.time() if log_latency else None
-    vector_store = load_index()
-    if not vector_store:
-        raise ValueError("FAISS index not found. Please upload and process a document first.")
-    llm       = get_llm()
-    retriever = _build_retriever(vector_store, filter_metadata)
-    history   = get_session_history(session_id)
-
-    # Dùng CONTEXTUALIZE_PROMPT gốc của bạn cho history-aware retriever
-    history_aware_retriever = create_history_aware_retriever(
-        llm, retriever, CONTEXTUALIZE_PROMPT
-    )
-    
-    if log_latency:
-        t1 = time.time()  # Ghi lại thời gian sau khi load dữ liệu
-        print(f"Time to load vector store and setup: {(t1 - t0):.3f}s")
-    
-    def _run_advanced(inputs: dict) -> dict:
+    try:
         """
-        Hàm xử lý chính — chạy toàn bộ Advanced RAG pipeline.
-        Được gọi bên trong RunnableWithMessageHistory nên
-        chat_history đã được inject tự động vào inputs.
-        """
-        question    = inputs["input"]
-        chat_msgs   = inputs.get("chat_history", [])
+        Advanced RAG chain tích hợp:
+        - Cross-Encoder re-ranking
+        - Query Rewriting
+        - Multi-hop Retrieval (tối đa 3 vòng)
+        - Self-RAG Evaluation + Retry
+        - Conversational Memory
 
-        # Chuyển chat_history (list of BaseMessage) sang plain text
-        # để truyền vào query_rewriter
-        chat_text = "\n".join(
-            f"{'User' if m.type == 'human' else 'Assistant'}: {m.content}"
-            for m in chat_msgs[-6:]
+        Trả về dict: {"answer": str, "docs": list, "meta": dict}
+        Nếu log_latency=True, sẽ in thời gian từng bước.
+        """   
+        t0 = time.time() if log_latency else None
+        vector_store = load_index()
+        if not vector_store:
+            raise ValueError("FAISS index not found. Please upload and process a document first.")
+        llm       = get_llm()
+        retriever = _build_retriever(vector_store, filter_metadata)
+        history   = get_session_history(session_id)
+
+        # Dùng CONTEXTUALIZE_PROMPT gốc của bạn cho history-aware retriever
+        history_aware_retriever = create_history_aware_retriever(
+            llm, retriever, CONTEXTUALIZE_PROMPT
         )
-
-        # ── 1. Query Rewriting ────────────────────────────────────────────
-        rewritten = rewrite_query(question, chat_context=chat_text)
-        logger.info(f"Rewritten: '{question}' → '{rewritten}'")
-
-        # ── 2. Multi-hop Retrieval (vòng 1) ──────────────────────────────
-        t2 = time.time()  # Ghi lại thời gian sau Multi-hop retrieval
-        hop_result = run_multi_hop_retrieval(
-            original_question=question,
-            rewritten_query=rewritten,
-            retriever=retriever,
-            llm=llm,
-            needs_more_info=False,
-        )
-        docs    = hop_result.all_docs
-        context = hop_result.combined_context
-
-        if log_latency:
-            t3 = time.time()  # Thời gian sau Multi-hop retrieval
-            print(f"Time to complete Multi-hop Retrieval: {(t3 - t2):.3f}s")
-
-
-        # ── 3. Sinh câu trả lời lần đầu ──────────────────────────────────
-        answer = (QA_PROMPT | llm | StrOutputParser()).invoke({
-            "input": question,
-            "context": context,
-        })
-
-        # ── 4. Self-RAG Evaluation ────────────────────────────────────────
-        eval_result = evaluate_answer(
-            question=question,
-            context=context,
-            answer=answer,
-        )
-        logger.info(f"Eval #1 — confidence: {eval_result.confidence_score:.2f}")
-
-        retry_attempted = False
-        warning         = None
-
         
-        # ── 5. Retry nếu cần ─────────────────────────────────────────────
-        if eval_result.needs_retry:
-            retry_attempted = True
-            logger.info("Retrying with multi-hop...")
+        if log_latency:
+            t1 = time.time()  # Ghi lại thời gian sau khi load dữ liệu
+            print(f"Time to load vector store and setup: {(t1 - t0):.3f}s")
+        
+        def _run_advanced(inputs: dict) -> dict:
+            """
+            Hàm xử lý chính — chạy toàn bộ Advanced RAG pipeline.
+            Được gọi bên trong RunnableWithMessageHistory nên
+            chat_history đã được inject tự động vào inputs.
+            """
+            question    = inputs["input"]
+            chat_msgs   = inputs.get("chat_history", [])
 
-            hop_retry = run_multi_hop_retrieval(
+            # Chuyển chat_history (list of BaseMessage) sang plain text
+            # để truyền vào query_rewriter
+            chat_text = "\n".join(
+                f"{'User' if m.type == 'human' else 'Assistant'}: {m.content}"
+                for m in chat_msgs[-6:]
+            )
+
+            # ── 1. Query Rewriting ────────────────────────────────────────────
+            rewritten = rewrite_query(question, chat_context=chat_text)
+            logger.info(f"Rewritten: '{question}' → '{rewritten}'")
+
+            # ── 2. Multi-hop Retrieval (vòng 1) ──────────────────────────────
+            t2 = time.time()  # Ghi lại thời gian sau Multi-hop retrieval
+            hop_result = run_multi_hop_retrieval(
                 original_question=question,
                 rewritten_query=rewritten,
                 retriever=retriever,
                 llm=llm,
-                needs_more_info=True,
+                needs_more_info=False,
             )
-
-            answer_retry = (QA_PROMPT | llm | StrOutputParser()).invoke({
-                "input": question,
-                "context": hop_retry.combined_context,
-            })
-
-            eval_retry = evaluate_answer(
-                question=question,
-                context=hop_retry.combined_context,
-                answer=answer_retry,
-            )
-            logger.info(f"Eval #2 — confidence: {eval_retry.confidence_score:.2f}")
-
-            # Giữ kết quả tốt hơn
-            if eval_retry.confidence_score >= eval_result.confidence_score:
-                answer      = answer_retry
-                eval_result = eval_retry
-                docs        = hop_retry.all_docs
-
-            if not eval_result.is_sufficient:
-                warning = (
-                    f"⚠️ Độ tin cậy thấp ({eval_result.confidence_score:.0%}). "
-                    "Tài liệu có thể không chứa đủ thông tin."
-                )
-
-            # ── 6. Re-rank documents using Cross-Encoder (Sắp xếp lại tài liệu dựa trên câu hỏi và câu trả lời)
-            ranked_docs = re_rank_documents(question, docs, top_k=5, device="cpu")
-            ranked_context = format_docs(ranked_docs)  # Sử dụng tài liệu đã xếp hạng lại
-
-            # ── 7. Sinh câu trả lời từ context đã re-rank (Câu trả lời cuối cùng) ─────────────────
-            final_answer = (QA_PROMPT | llm | StrOutputParser()).invoke({
-                "input": question,
-                "context": ranked_context,
-            })
+            docs    = hop_result.all_docs
+            context = hop_result.combined_context
 
             if log_latency:
-                t4 = time.time()  # Thời gian sau khi re-ranking và sinh câu trả lời
-                print(f"Time to complete re-ranking and generate final answer: {(t4 - t3):.3f}s")
+                t3 = time.time()  # Thời gian sau Multi-hop retrieval
+                print(f"Time to complete Multi-hop Retrieval: {(t3 - t2):.3f}s")
 
-        return {
-            "answer": final_answer,
-            "docs":   docs,
-            "meta": {
-                "confidence_score":  eval_result.confidence_score,
-                "relevance_score":   eval_result.relevance_score,
-                "support_score":     eval_result.support_score,
-                "confidence_label":  eval_result.confidence_score >= 0.75 and "high"
-                                     or eval_result.confidence_score >= 0.5 and "medium"
-                                     or "low",
-                "rewritten_query":   rewritten,
-                "total_hops":        hop_result.total_hops,
-                "retry_attempted":   retry_attempted,
-                "reasoning":         eval_result.reasoning,
-                "warning":           warning,
+
+            # ── 3. Sinh câu trả lời lần đầu ──────────────────────────────────
+            answer = (QA_PROMPT | llm | StrOutputParser()).invoke({
+                "input": question,
+                "context": context,
+            })
+
+            # ── 4. Self-RAG Evaluation ────────────────────────────────────────
+            eval_result = evaluate_answer(
+                question=question,
+                context=context,
+                answer=answer,
+            )
+            logger.info(f"Eval #1 — confidence: {eval_result.confidence_score:.2f}")
+
+            retry_attempted = False
+            warning         = None
+
+            
+            # ── 5. Retry nếu cần ─────────────────────────────────────────────
+            if eval_result.needs_retry:
+                retry_attempted = True
+                logger.info("Retrying with multi-hop...")
+
+                hop_retry = run_multi_hop_retrieval(
+                    original_question=question,
+                    rewritten_query=rewritten,
+                    retriever=retriever,
+                    llm=llm,
+                    needs_more_info=True,
+                )
+
+                answer_retry = (QA_PROMPT | llm | StrOutputParser()).invoke({
+                    "input": question,
+                    "context": hop_retry.combined_context,
+                })
+
+                eval_retry = evaluate_answer(
+                    question=question,
+                    context=hop_retry.combined_context,
+                    answer=answer_retry,
+                )
+                logger.info(f"Eval #2 — confidence: {eval_retry.confidence_score:.2f}")
+
+                # Giữ kết quả tốt hơn
+                if eval_retry.confidence_score >= eval_result.confidence_score:
+                    answer      = answer_retry
+                    eval_result = eval_retry
+                    docs        = hop_retry.all_docs
+
+                if not eval_result.is_sufficient:
+                    warning = (
+                        f"⚠️ Độ tin cậy thấp ({eval_result.confidence_score:.0%}). "
+                        "Tài liệu có thể không chứa đủ thông tin."
+                    )
+
+                # # ── 6. Re-rank documents using Cross-Encoder (Sắp xếp lại tài liệu dựa trên câu hỏi và câu trả lời)
+                # ranked_docs = re_rank_documents(question, docs, top_k=5, device="cpu")
+                # ranked_context = format_docs(ranked_docs)  # Sử dụng tài liệu đã xếp hạng lại
+
+                # # ── 7. Sinh câu trả lời từ context đã re-rank (Câu trả lời cuối cùng) ─────────────────
+                # final_answer = (QA_PROMPT | llm | StrOutputParser()).invoke({
+                #     "input": question,
+                #     "context": ranked_context,
+                # })
+
+                # if log_latency:
+                #     t4 = time.time()  # Thời gian sau khi re-ranking và sinh câu trả lời
+                #     print(f"Time to complete re-ranking and generate final answer: {(t4 - t3):.3f}s")
+
+            return {
+                "answer": answer,
+                "docs":   docs,
+                "meta": {
+                    "confidence_score":  eval_result.confidence_score,
+                    "relevance_score":   eval_result.relevance_score,
+                    "support_score":     eval_result.support_score,
+                    "confidence_label":  eval_result.confidence_score >= 0.75 and "high"
+                                        or eval_result.confidence_score >= 0.5 and "medium"
+                                        or "low",
+                    "rewritten_query":   rewritten,
+                    "total_hops":        hop_result.total_hops,
+                    "retry_attempted":   retry_attempted,
+                    "reasoning":         eval_result.reasoning,
+                    "warning":           warning,
+                }
             }
-        }
 
-    # Bọc bằng RunnableWithMessageHistory để tự động quản lý memory
-    chain = RunnableWithMessageHistory(
-        # Dùng RunnablePassthrough để bridge vào _run_advanced
-        RunnablePassthrough() | _run_advanced,
-        get_session_history,
-        input_messages_key="input",
-        history_messages_key="chat_history",
-        output_messages_key="answer",
-    )
-    
-    return chain
+        # Bọc bằng RunnableWithMessageHistory để tự động quản lý memory
+        chain = RunnableWithMessageHistory(
+            # Dùng RunnablePassthrough để bridge vào _run_advanced
+            RunnablePassthrough() | _run_advanced,
+            get_session_history,
+            input_messages_key="input",
+            history_messages_key="chat_history",
+            output_messages_key="answer",
+        )
+        
+        return chain
+    except Exception as e:
+        logger.error(f"Error in get_rag_chain: {str(e)}")
+        raise
     
     
 
