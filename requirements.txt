@@ -10,6 +10,9 @@ sentence-transformers
 pdfplumber
 pypdf
 
+docx2txt
+rank_bm25
+
 numpy
 pandas
 torch
