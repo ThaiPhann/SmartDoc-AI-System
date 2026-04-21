@@ -1,3 +1,5 @@
+import uuid
+
 import streamlit as st
 from ui.styles import load_css
 from ui.components import (
@@ -6,7 +8,9 @@ from ui.components import (
     render_upload_section,
     render_actions,
     render_settings,
-    render_rerank_comparison
+    render_rerank_comparison,
+    render_filter,
+    render_document_list
 )
 
 st.set_page_config(
@@ -19,6 +23,9 @@ st.set_page_config(
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
+if "session_id" not in st.session_state:
+    st.session_state.session_id = str(uuid.uuid4())
+
 load_css()
 
 # Sidebar
@@ -28,11 +35,18 @@ with st.sidebar:
         st.session_state.chunk_size = 1000
     if "chunk_overlap" not in st.session_state:
         st.session_state.chunk_overlap = 100
+    if "documents" not in st.session_state:
+        st.session_state.documents = []
+    if "doc_filter" not in st.session_state:
+        st.session_state.doc_filter = "All"
+
     render_upload_section()
+    render_document_list()
+    filter_metadata = render_filter()
+    render_settings()
     render_chat_history()
     render_actions()
-    render_settings()
     render_rerank_comparison()
 
 # Main UI
-render_chat()
+render_chat(filter_metadata)
