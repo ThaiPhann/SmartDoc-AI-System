@@ -9,6 +9,9 @@ sentence-transformers
 
 pdfplumber
 pypdf
+python-docx
+docx2txt
+sentence_transformers
 
 docx2txt
 rank_bm25
