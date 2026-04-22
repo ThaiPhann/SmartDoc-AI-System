@@ -13,6 +13,9 @@ python-docx
 docx2txt
 sentence_transformers
 
+docx2txt
+rank_bm25
+
 numpy
 pandas
 torch
