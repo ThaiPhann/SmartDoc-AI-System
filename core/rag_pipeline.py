@@ -38,29 +38,37 @@ Answer:
 """
 
 CONTEXTUALIZE_PROMPT = ChatPromptTemplate.from_messages([
-    ("system",
-     "You are a question rewriter for a document assistant.\n\n"
-     "CRITICAL RULES (MUST FOLLOW):\n"
-     "- ONLY output the rewritten question.\n"
-     "- DO NOT answer the question.\n"
-     "- DO NOT explain anything.\n"
-     "- DO NOT add any extra text.\n"
-     "- DO NOT change the language.\n"
-     "- NEVER translate the question.\n"
-     "LANGUAGE RULE:\n"
-     "- Detect the language of the user's question.\n"
-     "- The output MUST be in the SAME language.\n"
-     "TASK:\n"
-     "Given the chat history and the latest user question, rewrite the question "
-     "so that it is fully standalone and can be understood without the chat history.\n"
-     "If the question is already clear, return it unchanged.\n\n"
-     "OUTPUT FORMAT:\n"
-     "- Return ONLY the final rewritten question.\n"
-     "- No prefix, no explanation, no quotation marks."
+    ("system", 
+     "Dựa trên lịch sử chat, hãy viết lại câu hỏi sau thành một câu độc lập (standalone question). "
+     "Chỉ trả về câu hỏi, giữ nguyên ngôn ngữ gốc, không giải thích thêm."
     ),
     MessagesPlaceholder("chat_history"),
     ("human", "{input}"),
 ])
+# CONTEXTUALIZE_PROMPT = ChatPromptTemplate.from_messages([
+#     ("system",
+#      "You are a question rewriter for a document assistant.\n\n"
+#      "CRITICAL RULES (MUST FOLLOW):\n"
+#      "- ONLY output the rewritten question.\n"
+#      "- DO NOT answer the question.\n"
+#      "- DO NOT explain anything.\n"
+#      "- DO NOT add any extra text.\n"
+#      "- DO NOT change the language.\n"
+#      "- NEVER translate the question.\n"
+#      "LANGUAGE RULE:\n"
+#      "- Detect the language of the user's question.\n"
+#      "- The output MUST be in the SAME language.\n"
+#      "TASK:\n"
+#      "Given the chat history and the latest user question, rewrite the question "
+#      "so that it is fully standalone and can be understood without the chat history.\n"
+#      "If the question is already clear, return it unchanged.\n\n"
+#      "OUTPUT FORMAT:\n"
+#      "- Return ONLY the final rewritten question.\n"
+#      "- No prefix, no explanation, no quotation marks."
+#     ),
+#     MessagesPlaceholder("chat_history"),
+#     ("human", "{input}"),
+# ])
 
 QA_PROMPT = ChatPromptTemplate.from_messages([
     ("system",
@@ -106,13 +114,21 @@ _cross_encoder_lock = threading.Lock()
 def get_cross_encoder(device="cpu"):
     global _cross_encoder_model
     if _cross_encoder_model is None:
-        with _cross_encoder_lock:
-            if _cross_encoder_model is None:
-                _cross_encoder_model = CrossEncoder("cross-encoder/ms-marco-MiniLM-L6-v2", device=device)
+        # Load model 1 lần duy nhất
+        from sentence_transformers import CrossEncoder
+        _cross_encoder_model = CrossEncoder("cross-encoder/ms-marco-MiniLM-L6-v2", device=device)
     return _cross_encoder_model
 
+# def get_cross_encoder(device="cpu"):
+#     global _cross_encoder_model
+#     if _cross_encoder_model is None:
+#         with _cross_encoder_lock:
+#             if _cross_encoder_model is None:
+#                 _cross_encoder_model = CrossEncoder("cross-encoder/ms-marco-MiniLM-L6-v2", device=device)
+#     return _cross_encoder_model
 
-def re_rank_documents(query, documents, top_k=5, device="cpu"):
+
+def re_rank_documents(query, documents, top_k=2, device="cpu"):
     """Sắp xếp lại thứ hạng tài liệu bằng Cross-Encoder."""
     try:
         cross_encoder_model = get_cross_encoder(device=device)
@@ -154,8 +170,8 @@ def get_rag_chain(filter_metadata=None, session_id: str = "default", log_latency
     if not vector_store:
         raise ValueError("FAISS index not found. Please upload and process a document first.")
 
-    initial_k = getattr(settings, "TOP_K_RETRIEVAL", 15)
-    rerank_k = getattr(settings, "TOP_K_RERANK", 5)
+    initial_k = getattr(settings, "TOP_K_RETRIEVAL", 3) # giảm bớt
+    rerank_k = getattr(settings, "TOP_K_RERANK", 2) # giảm bớt 
     device = getattr(settings, "CROSS_ENCODER_DEVICE", "cpu")
 
     # Vector retriever
