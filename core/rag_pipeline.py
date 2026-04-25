@@ -241,16 +241,18 @@ def get_rag_chain(filter_metadata=None, session_id: str = "default", log_latency
 # ── Comparison utilities ──────────────────────────────────────────────────────
 
 def get_bi_encoder_results(query, top_k=5):
-    """Trả về tài liệu từ vector search (không re-rank)."""
+    """Chỉ trả về tài liệu từ Bi-Encoder (Vector Search)."""
     try:
         vector_store = load_index()
-        if not vector_store:
-            raise ValueError("FAISS index not found.")
-        retriever = vector_store.as_retriever(search_kwargs={"k": top_k})
-        return retriever.get_relevant_documents(query)
+        if vector_store is None:
+            return []
+        
+        # Lấy trực tiếp danh sách Document object
+        docs = vector_store.similarity_search(query, k=top_k)
+        return docs
     except Exception as e:
-        print(f"Error in bi-encoder retrieval: {str(e)}")
-        raise
+        print(f"Error in bi-encoder retrieval: {e}")
+        return []
 
 
 def compare_bi_vs_cross_encoder(query, top_k=10, rerank_k=5, device="cpu"):
