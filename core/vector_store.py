@@ -5,12 +5,18 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_core.documents import Document
 from config import settings
 
+_embeddings_model = None
 
 def get_embeddings_model() -> HuggingFaceEmbeddings:
-    """
-    Initializes and returns the HuggingFace embeddings model.
-    """
-    return HuggingFaceEmbeddings(model_name=settings.EMBEDDING_MODEL_NAME)
+    global _embeddings_model
+    if _embeddings_model is None:
+        _embeddings_model = HuggingFaceEmbeddings(model_name=settings.EMBEDDING_MODEL_NAME)
+    return _embeddings_model
+# def get_embeddings_model() -> HuggingFaceEmbeddings:
+#     """
+#     Initializes and returns the HuggingFace embeddings model.
+#     """
+#     return HuggingFaceEmbeddings(model_name=settings.EMBEDDING_MODEL_NAME)
 
 
 def build_and_save_index(chunks: List[Document], index_path: str = str(settings.FAISS_INDEX_DIR)):
