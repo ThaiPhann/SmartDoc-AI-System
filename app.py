@@ -30,7 +30,6 @@ load_css()
 
 # Sidebar
 with st.sidebar:
-    # Default values
     if "chunk_size" not in st.session_state:
         st.session_state.chunk_size = 1000
     if "chunk_overlap" not in st.session_state:

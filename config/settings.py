@@ -20,9 +20,20 @@ EMBEDDING_MODEL_NAME = os.getenv(
     "paraphrase-multilingual-mpnet-base-v2"
 )
 
-TOP_K_RETRIEVAL = int(os.getenv("TOP_K_RETRIEVAL", 3))
+
+# Số lượng chunk lấy từ vector search (bi-encoder)
+TOP_K_RETRIEVAL = int(os.getenv("TOP_K_RETRIEVAL", 20))
+# Số lượng chunk sau khi re-rank bằng cross-encoder
+TOP_K_RERANK = int(os.getenv("TOP_K_RERANK", 5))
+
+
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "qwen3.5:397b-cloud")
 
+# Thiết bị cho cross-encoder (cpu/gpu)
+CROSS_ENCODER_DEVICE = os.getenv("CROSS_ENCODER_DEVICE", "cpu")
+
 MAX_UPLOAD_SIZE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", 15))
+
+HF_TOKEN = os.getenv("HF_TOKEN", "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")
