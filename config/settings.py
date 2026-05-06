@@ -29,7 +29,7 @@ TOP_K_RERANK = int(os.getenv("TOP_K_RERANK", 5))
 
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "qwen3.5:397b-cloud")
+LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "qwen2.5:1.5b")
 
 # Thiết bị cho cross-encoder (cpu/gpu)
 CROSS_ENCODER_DEVICE = os.getenv("CROSS_ENCODER_DEVICE", "cpu")

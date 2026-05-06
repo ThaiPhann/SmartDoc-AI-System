@@ -23,10 +23,12 @@ import numpy as np
 import threading
 import time
 import logging
+import torch
 
 from huggingface_hub import login
 login(token=settings.HF_TOKEN)
 
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 logger = logging.getLogger(__name__)
 
 
@@ -147,7 +149,7 @@ _cross_encoder_model = None
 _cross_encoder_lock = threading.Lock()
 
 
-def get_cross_encoder(device="cpu"):
+def get_cross_encoder(device=DEVICE):
     global _cross_encoder_model
     if _cross_encoder_model is None:
         with _cross_encoder_lock:
@@ -158,7 +160,7 @@ def get_cross_encoder(device="cpu"):
     return _cross_encoder_model
 
 
-def re_rank_documents(query, documents, top_k=2, device="cpu"):
+def re_rank_documents(query, documents, top_k=2, device=DEVICE):
     """Sắp xếp lại thứ hạng tài liệu bằng Cross-Encoder."""
     try:
         cross_encoder_model = get_cross_encoder(device=device)
